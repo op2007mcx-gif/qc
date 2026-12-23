@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>버츄얼 랜덤 채팅</title>
+<meta name="claude:search" content="버츄얼 팬을 위한 랜덤 채팅 화면 시안입니다. 팀과 최애를 고르고 연습 상대와 대화 흐름을 눌러볼 수 있습니다.">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef0ff;--card:#fff;--ink:#202150;--line:#c9cdf5;--me:#4b4ed6;--on:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#17183a;--card:#23254f;--ink:#eef0ff;--line:#454887;--me:#a9abff;--on:#17183a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#17183a;--card:#23254f;--ink:#eef0ff;--line:#454887;--me:#a9abff;--on:#17183a}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'Gowun Dodum',sans-serif}
+main{max-width:30rem;margin:auto;padding:1.25rem}
+section{background:var(--card);border:2px solid var(--line);border-radius:1.8rem;padding:1.25rem;box-shadow:0 6px 0 var(--line)}
+#home h1{font-size:2.1rem;text-align:center}
+#home h1+p{text-align:center}
+h2{font-size:1.15rem;margin-top:1rem}
+h1,h2{font-family:Jua,sans-serif;font-weight:400;margin:.4rem 0}
+button,input{font:inherit;color:inherit;border:2px solid var(--line);background:var(--card);border-radius:999px;padding:.45rem .9rem}
+button{cursor:pointer}
+button[aria-pressed=true],.go{background:var(--me);border-color:var(--me);color:var(--on)}
+button[aria-pressed=true]{border-color:var(--ink)}
+#title{background:var(--me);color:var(--on);border:2px solid var(--line);border-radius:999px;padding:.3rem 1rem;text-align:center}
+.row{display:flex;flex-wrap:wrap;gap:.5rem}
+input{width:100%;min-width:0}
+.go{width:100%;margin-top:1.25rem;font-family:Jua,sans-serif;font-size:1.2rem}
+#log{height:45vh;overflow-y:auto;background:var(--bg);border-radius:1rem;padding:.8rem;display:flex;flex-direction:column;gap:.5rem}
+.m{max-width:80%;padding:.5rem .9rem;border-radius:1.2rem 1.2rem 1.2rem .3rem;background:var(--card);align-self:flex-start;overflow-wrap:anywhere}
+.me{border-radius:1.2rem 1.2rem .3rem 1.2rem;align-self:flex-end;background:var(--me);color:var(--on)}
+.sys{align-self:center;background:none;font-size:.85rem;text-align:center}
+#send{display:flex;gap:.5rem;margin:.6rem 0}
+#send button{white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+<section id="home">
+<h1>💫 버츄얼 랜덤 채팅</h1>
+<p>같은 최애를 좋아하는 사람과 수다 떨어요. 서로 예의를 지켜 주세요.</p>
+<input id="nick" maxlength="10" placeholder="닉네임" aria-label="닉네임">
+<h2>팀</h2><div class="row" id="teams"></div>
+<h2>최애</h2><div class="row" id="members"></div>
+<button class="go" id="start">대화 시작</button>
+<h2>주제 게시판</h2>
+<form id="post" class="row"><input id="topic" maxlength="40" placeholder="얘기하고 싶은 주제" aria-label="대화 주제"><button>주제 올리기</button></form>
+<p id="note" role="status"></p>
+<div id="asks"></div>
+<div id="posts"></div>
+</section>
+<section id="chat" hidden>
+<h2 id="title"></h2>
+<div id="log" aria-live="polite"></div>
+<form id="send"><input id="msg" autocomplete="off" placeholder="메시지" aria-label="메시지"><button class="go" style="width:auto;margin:0">보내기</button></form>
+<div class="row"><button id="next">다음 사람</button><button id="report">신고하기</button><button id="back">나가기</button></div>
+<p>예의를 지켜 주세요. 개인정보와 ‘중의 사람’ 이야기는 금지예요.</p>
+</section>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const data={'스코시즘':['니노 선데이','코요 템페스트','오토 레이니','이로 클라우드','로보 프로스터'],'포더모어':['조별하','슈향','이선','김니디'],'싸이코드':['감제이','루이쨘','연이','늦잠','하루토']};
+let team='스코시즘',pick='올팬',timers=[];
+const $=id=>document.getElementById(id);
+function chips(box,list,cur,fn){box.replaceChildren(...list.map(n=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',n===cur);b.onclick=()=>fn(n);return b}))}
+function draw(){const s=document.documentElement.style;const c={'니노 선데이':'#ffc99c','코요 템페스트':'#ffadad','오토 레이니':'#d3bdf2','이로 클라우드':'#c2ebff','로보 프로스터':'#b5e2bc','조별하':'#d6f5a3','슈향':'#ffd1a8','이선':'#dfa9b8','김니디':'#f5f3f7','감제이':'#ffadad','루이쨘':'#fff0a6','연이':'#bde6f5','늦잠':'#d4d4da','하루토':'#ffc99c'}[pick]||{'스코시즘':'#bcc0fa','포더모어':'#dcc2f5','싸이코드':'#f9bfd6'}[team];const n=parseInt(c.slice(1),16),light=.299*(n>>16)+.587*(n>>8&255)+.114*(n&255)>140;s.setProperty('--me',c);s.setProperty('--on',light?'#17183a':'#fff');chips($('teams'),Object.keys(data),team,n=>{team=n;pick='올팬';draw()});chips($('members'),['올팬',...data[team]],pick,n=>{pick=n;draw()})}
+function add(t,c){const d=document.createElement('div');d.className='m '+(c||'');d.textContent=t;$('log').append(d);$('log').scrollTop=1e6}
+const socket=io(),asked={};
+let posts=[];
+function btn(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b}
+const me=()=>({nick:$('nick').value,team,pick});
+function show(chat){$('home').hidden=chat;$('chat').hidden=!chat}
+function open(title){show(true);$('title').textContent=title;$('log').replaceChildren()}
+function find(){open(team+' '+pick);$('next').hidden=false;add('상대를 찾는 중이에요…','sys');socket.emit('find',me())}
+$('start').onclick=find;$('next').onclick=find;
+$('back').onclick=()=>{socket.emit('leave');show(false)};
+$('report').onclick=()=>{socket.emit('report');add('신고했고 대화를 끝냈어요.','sys')};
+$('send').onsubmit=e=>{e.preventDefault();const t=$('msg').value.trim();if(!t)return;socket.emit('msg',t,safe=>{add(safe,'me');$('msg').value=''})};
+$('post').onsubmit=e=>{e.preventDefault();const t=$('topic').value.trim();if(!t)return;$('note').textContent='';socket.emit('post',{...me(),topic:t});$('topic').value=''};
+function renderPosts(){$('posts').replaceChildren(...posts.map(p=>{const d=document.createElement('p');d.textContent='['+p.tag+'] '+p.text+' ';
+if(p.id===socket.id)d.append(btn('내리기',()=>socket.emit('unpost')));
+else{const b=btn(asked[p.id]||'대화 신청',()=>{asked[p.id]='수락 기다리는 중…';socket.emit('request',{id:p.id,nick:$('nick').value});renderPosts()});b.disabled=!!asked[p.id];d.append(b)}return d}))}
+socket.on('posts',l=>{posts=l.reverse();for(const id in asked)if(!posts.some(p=>p.id===id))delete asked[id];renderPosts()});
+socket.on('note',t=>$('note').textContent=t);
+socket.on('asked',({id,name})=>{const r=document.createElement('p');const done=ok=>{socket.emit('answer',{id,ok});r.remove()};r.append(name+'님이 대화를 신청했어요. ',btn('수락',()=>done(true)),btn('거절',()=>done(false)));$('asks').append(r)});
+socket.on('declined',id=>{asked[id]='연결되지 않았어요';renderPosts()});
+socket.on('paired',({name,topic})=>{open(name+'님과 대화');$('asks').replaceChildren();add('연결됐어요. 주제: '+topic,'sys')});
+socket.on('msg',t=>add(t));
+socket.on('left',()=>add('상대가 대화를 나갔어요.','sys'));
+socket.on('disconnect',()=>{add('연결이 끊겼어요.','sys');$('note').textContent='연결이 끊겼어요. 다시 접속하는 중이에요.'});
+socket.on('connect',()=>$('note').textContent='');
+draw();
+</script>
+</body>
+</html>
